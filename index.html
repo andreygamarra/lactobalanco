@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<!-- Bloqueia qualquer conexão externa: nada do que é digitado pode sair da página -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#edf1f4">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Cpath fill='%230b57a4' d='M17 1C12 9 4 14 4 21a13 13 0 0 0 26 0C30 14 22 9 17 1Z'/%3E%3C/svg%3E">
+<script>
+  // Antes de desenhar a tela: usa o tema escolhido ou o do aparelho
+  (() => {
+    let t; try { t = localStorage.getItem('tema'); } catch {}
+    if (t !== 'dark' && t !== 'light') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+<title>LactoBalanço</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #10212f;
+    --ink-2: #40525f;
+    --page: #edf1f4;
+    --panel: #ffffff;
+    --line: #8596a3;
+    --error: #b3201b;
+    --campo: #ffffff;
+    --dica: #5f717e;
+    --btn: #edf1f4;
+    --btn-hover: #dde4e9;
+    --enter: 320ms cubic-bezier(.22, 1, .36, 1);
+    --quick: 160ms ease-out;
+  }
+  body[data-mode="reduzir"]  { --accent: #0b57a4; --on-accent: #ffffff; --focus: #0b57a4; --milk: #ffffff; --added: #8cc4f7; }
+  body[data-mode="aumentar"] { --accent: #f5b21a; --on-accent: #241800; --focus: #8a5a00; --milk: #ffffff; --added: #a35f00; }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --ink: #e9eff3; --ink-2: #b0bec8; --page: #0c141a; --panel: #18242d; --line: #708593;
+    --error: #ff9a92; --campo: #0f1920; --dica: #94a5b1; --btn: #2a3a46; --btn-hover: #354854;
+  }
+  html[data-theme="dark"] body[data-mode="reduzir"]  { --accent: #1262b5; --focus: #74b8f8; }
+  html[data-theme="dark"] body[data-mode="aumentar"] { --focus: #f5b21a; }
+
+  * { box-sizing: border-box; margin: 0; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--page); color: var(--ink);
+    font: 1.0625rem/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    min-height: 100dvh;
+  }
+  button, input { font: inherit; color: inherit; }
+  button, summary { cursor: pointer; touch-action: manipulation; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 20px 40px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+  .marca { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; min-width: 0; }
+  .tema { flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--panel); font-weight: 650; transition: background-color var(--quick); }
+  .tema svg { width: 22px; height: 22px; }
+  html[data-theme="light"] .sol, html[data-theme="dark"] .lua { display: none; }
+  h1 { font-size: 1.75rem; line-height: 1.2; letter-spacing: -.02em; font-weight: 800; }
+
+  /* Seletor de operação */
+  .tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; background: var(--panel); border-radius: 16px; padding: 6px; }
+  .tabs::before {
+    content: ""; position: absolute; inset: 6px 50% 6px 6px; border-radius: 11px;
+    background: var(--accent); transition: transform var(--enter), background-color var(--enter);
+  }
+  body[data-mode="aumentar"] .tabs::before { transform: translateX(100%); }
+  .tab {
+    position: relative; display: flex; align-items: center; justify-content: center; gap: 14px;
+    min-height: 76px; padding: 10px 12px; border: 0; border-radius: 11px; background: none; text-align: left;
+    transition: color var(--quick);
+  }
+  .tab[aria-selected="true"] { color: var(--on-accent); }
+  .tab svg { width: 34px; height: 34px; flex: none; }
+  .tab .seta { stroke: var(--panel); }
+  .tab[aria-selected="true"] .seta { stroke: var(--accent); }
+  .tab strong { display: block; font-size: 1.25rem; line-height: 1.2; }
+  .tab span span { display: block; line-height: 1.3; }
+
+  main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 20px; }
+
+  /* Campos */
+  .entrada { background: var(--panel); border-radius: 16px; padding: 24px; }
+  h2 { font-size: 1.25rem; line-height: 1.25; }
+  .field { margin-top: 18px; }
+  .field label { display: block; font-weight: 650; margin-bottom: 6px; }
+  .box {
+    display: flex; align-items: center; border: 2px solid var(--line); border-radius: 12px; background: var(--campo);
+    transition: border-color var(--quick), box-shadow var(--quick);
+  }
+  .box:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent); }
+  .box input {
+    flex: 1; min-width: 0; height: 64px; padding: 0 16px; border: 0; outline: 0; background: none;
+    font-size: 1.875rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  .box input::placeholder { font-size: 1.25rem; font-weight: 400; color: var(--dica); opacity: 1; }
+  .box b { padding-right: 18px; font-size: 1.375rem; color: var(--ink-2); }
+  .note { margin-top: 6px; font-size: 1rem; color: var(--ink-2); }
+  .note.erro { color: var(--error); font-weight: 600; }
+  .field.invalid .box { border-color: var(--error); }
+  .btn {
+    min-height: 56px; padding: 0 22px; border-radius: 12px; border: 0; font-weight: 700; font-size: 1.125rem;
+    transition: transform var(--quick), background-color var(--quick);
+  }
+  .btn:active { transform: scale(.97); }
+  .limpar { width: 100%; margin-top: 24px; background: var(--btn); }
+  .limpar:hover, .tema:hover { background: var(--btn-hover); }
+
+  /* Resultado */
+  .resultado {
+    container-type: inline-size; background: var(--accent); color: var(--on-accent); border-radius: 16px; padding: 24px;
+    transition: background-color var(--enter), color var(--enter);
+  }
+  .resultado :focus-visible, .atalho:focus-visible { outline-color: currentColor; }
+  .aviso { font-size: 1.375rem; line-height: 1.35; font-weight: 650; margin-top: 12px; max-width: 26em; }
+  .trocar { margin-top: 18px; background: var(--on-accent); color: var(--accent); text-align: left; }
+  body[data-mode="aumentar"] .trocar { color: #fff; }
+  .ordem { margin-top: 10px; font-size: 1.625rem; line-height: 1.2; font-weight: 750; }
+  .ordem .num {
+    display: block; font-weight: 850; line-height: 1.05; letter-spacing: -.03em; white-space: nowrap; margin: 2px 0;
+    font-size: min(5.5rem, calc(100cqi / (var(--len, 8) * .6)));
+    font-variant-numeric: tabular-nums;
+  }
+  .pronto { animation: entra var(--enter); }
+  @keyframes entra { from { opacity: 0; transform: translateY(8px); } }
+
+  .mistura { display: flex; gap: 20px; align-items: stretch; margin-top: 24px; }
+  .silo {
+    flex: none; width: 92px; height: 176px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden;
+    border: 4px solid currentColor; border-radius: 46px 46px 12px 12px;
+  }
+  .silo i { display: block; flex: none; transition: height var(--enter); }
+  .silo .s-add { background: var(--added); }
+  .silo .s-orig { background: var(--milk); border-top: 3px solid var(--accent); }
+  dl { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; min-width: 0; }
+  dt { display: flex; align-items: center; gap: 8px; line-height: 1.3; }
+  dt i { width: 14px; height: 14px; border-radius: 4px; flex: none; border: 1.5px solid currentColor; }
+  dd { font-size: 1.25rem; line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .final dt { font-weight: 700; }
+  .final dd { font-size: 1.75rem; font-weight: 850; }
+  .copiar { width: 100%; margin-top: 24px; background: var(--on-accent); color: var(--accent); }
+  body[data-mode="aumentar"] .copiar { color: #fff; }
+  .copia-manual { width: 100%; height: 11em; margin-top: 12px; padding: 12px; border-radius: 10px; border: 0; font: inherit; background: var(--campo); color: var(--ink); }
+
+  /* IN 76 */
+  .norma { margin-top: 14px; background: var(--panel); border-radius: 16px; padding: 6px 24px; }
+  .selo { padding: 14px 0 6px; font-weight: 650; }
+  summary { min-height: 48px; display: flex; align-items: center; gap: 10px; font-weight: 600; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: ""; width: 9px; height: 9px; border: solid; border-width: 0 2.5px 2.5px 0; transform: translateY(-3px) rotate(45deg); transition: transform var(--quick); }
+  details[open] summary::after { transform: translateY(2px) rotate(225deg); }
+  details[open] table { animation: entra var(--enter); }
+  table { width: 100%; border-collapse: collapse; margin: 2px 0 12px; }
+  caption { text-align: left; color: var(--ink-2); padding-bottom: 8px; }
+  th, td { padding: 10px; text-align: left; font-weight: 500; }
+  td { text-align: right; }
+  tr.ativo { background: var(--accent); color: var(--on-accent); }
+  tr.ativo > * { font-weight: 750; }
+  tr > :first-child { border-radius: 8px 0 0 8px; } tr > :last-child { border-radius: 0 8px 8px 0; }
+
+  /* Rodapé e pop-up de privacidade */
+  footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; margin-top: 20px; color: var(--ink-2); }
+  footer a, .ver-aviso { display: inline-flex; align-items: center; min-height: 48px; color: var(--ink); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+  .ver-aviso { padding: 0; border: 0; background: none; }
+  .privacidade {
+    position: fixed; z-index: 2; inset: auto 0 0 0; background: var(--panel); border-top: 3px solid var(--focus);
+    padding: 16px 20px calc(16px + env(safe-area-inset-bottom)); animation: sobe var(--enter);
+  }
+  @keyframes sobe { from { transform: translateY(100%); } }
+  .privacidade > div { max-width: 1056px; margin: 0 auto; display: flex; align-items: center; gap: 14px 32px; }
+  .privacidade p { flex: 1; font-size: 1rem; }
+  .aceitar { flex: none; background: var(--ink); color: var(--page); }
+
+  /* Resultado sempre visível no celular */
+  .atalho {
+    position: fixed; inset: auto 0 0 0; width: 100%; border: 0; text-align: left; font-size: 1.125rem; line-height: 1.3; font-weight: 750;
+    background: var(--accent); color: var(--on-accent); padding: 14px 20px calc(14px + env(safe-area-inset-bottom));
+    border-top: 3px solid var(--panel); animation: entra var(--enter);
+  }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  @media (min-width: 820px) {
+    .wrap { padding: 28px 32px 40px; }
+    main { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; }
+    .resultado { padding: 28px 32px; }
+    .atalho { display: none; }
+  }
+  @media (max-width: 480px) {
+    .wrap { padding: 16px 16px 90px; }
+    .tab { flex-direction: column; gap: 6px; text-align: center; padding: 12px 6px; }
+    .tab strong { font-size: 1.125rem; }
+    .tab span span { font-size: 1rem; }
+    .entrada, .resultado { padding: 20px; }
+    .norma { padding: 6px 20px; }
+    .privacidade > div { flex-direction: column; align-items: stretch; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body data-mode="reduzir">
+<div class="wrap">
+  <header>
+    <div class="marca">
+      <h1>LactoBalanço</h1>
+      <p>Calculadora rápida de padronização de gordura</p>
+    </div>
+    <button class="tema" type="button">
+      <svg class="lua" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.500 14.500A9 9 0 0 1 9.500 3.500a9 9 0 1 0 11 11Z"/></svg>
+      <svg class="sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.900 4.900l1.400 1.400m11.400 11.400 1.400 1.400m0-14.200-1.400 1.400M6.300 17.700l-1.400 1.400"/></svg>
+      <span></span>
+    </button>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Tipo de operação">
+    <button class="tab" role="tab" type="button" id="tab-reduzir" data-tab="reduzir" aria-controls="painel" aria-selected="true">
+      <!-- gota com seta para baixo -->
+      <svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3C12 10 6 15 6 21a11 11 0 0 0 22 0C28 15 22 10 17 3Z"/><path d="M17 14v11m-4.500-4.500L17 25l4.500-4.500"/></svg>
+      <span><strong>Reduzir gordura</strong><span>Adicionar desnatado</span></span>
+    </button>
+    <button class="tab" role="tab" type="button" id="tab-aumentar" data-tab="aumentar" aria-controls="painel" aria-selected="false" tabindex="-1">
+      <!-- gota cheia com seta para cima -->
+      <svg viewBox="0 0 34 34" aria-hidden="true"><path fill="currentColor" d="M17 1.500C12 9 4.500 14.500 4.500 21a12.500 12.500 0 0 0 25 0C29.500 14.500 22 9 17 1.500Z"/><path class="seta" d="M17 26V15m-4.500 4.500L17 15l4.500 4.500" fill="none" stroke="#f5b21a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span><strong>Aumentar gordura</strong><span>Adicionar creme/leite</span></span>
+    </button>
+  </div>
+
+  <main id="painel" role="tabpanel" aria-labelledby="tab-reduzir">
+    <form class="entrada" novalidate autocomplete="off">
+      <h2>Dados do silo</h2>
+      <div class="field" data-field="gOrig">
+        <label for="gOrig">Gordura do leite original</label>
+        <div class="box"><input id="gOrig" inputmode="decimal" enterkeyhint="next" maxlength="7" aria-describedby="n-gOrig"><b aria-hidden="true">%</b></div>
+        <p class="note" id="n-gOrig" hidden></p>
+      </div>
+      <div class="field" data-field="vOrig">
+        <label for="vOrig">Volume do leite original</label>
+        <div class="box"><input id="vOrig" inputmode="decimal" enterkeyhint="next" maxlength="13" aria-describedby="n-vOrig"><b aria-hidden="true">L</b></div>
+        <p class="note" id="n-vOrig" hidden></p>
+      </div>
+      <div class="field" data-field="gDes">
+        <label for="gDes">Gordura desejada</label>
+        <div class="box"><input id="gDes" inputmode="decimal" enterkeyhint="next" maxlength="7" aria-describedby="n-gDes"><b aria-hidden="true">%</b></div>
+        <p class="note" id="n-gDes" hidden></p>
+      </div>
+      <div class="field" data-field="gAdd" hidden>
+        <label for="gAdd">Gordura do creme/leite a adicionar</label>
+        <div class="box"><input id="gAdd" inputmode="decimal" enterkeyhint="done" maxlength="7" aria-describedby="n-gAdd"><b aria-hidden="true">%</b></div>
+        <p class="note" id="n-gAdd" hidden></p>
+      </div>
+      <button class="btn limpar" type="button">Limpar</button>
+    </form>
+
+    <div>
+      <section class="resultado" aria-labelledby="t-res">
+        <h2 id="t-res">Resultado</h2>
+        <div id="vazio">
+          <p class="aviso" id="aviso"></p>
+          <button class="btn trocar" type="button" hidden></button>
+        </div>
+        <div id="pronto" class="pronto" hidden>
+          <p class="ordem">Adicionar <span class="num" id="num"></span> <span id="produto"></span></p>
+          <div class="mistura">
+            <div class="silo" aria-hidden="true"><i class="s-add"></i><i class="s-orig"></i></div>
+            <dl>
+              <div><dt><i style="background:var(--added)"></i><span id="l-add"></span></dt><dd id="d-add"></dd></div>
+              <div><dt><i style="background:var(--milk)"></i>Leite original</dt><dd id="d-orig"></dd></div>
+              <div class="final"><dt>Volume final no silo</dt><dd id="d-final"></dd></div>
+            </dl>
+          </div>
+          <button class="btn copiar" type="button">Copiar resultado</button>
+          <textarea class="copia-manual" readonly aria-label="Texto do resultado para copiar" hidden></textarea>
+        </div>
+        <p class="sr" aria-live="polite" id="fala"></p>
+      </section>
+
+      <section class="norma" aria-label="Padrões de gordura da IN 76">
+        <p class="selo" id="selo" hidden></p>
+        <details>
+          <summary>Padrões (IN 76)</summary>
+          <table>
+            <caption>Gordura no leite fluido, MAPA IN 76/2018</caption>
+            <tbody>
+              <tr data-faixa="Desnatado"><th scope="row">Desnatado</th><td>até 0,5%</td></tr>
+              <tr data-faixa="Semidesnatado"><th scope="row">Semidesnatado</th><td>0,6% a 2,9%</td></tr>
+              <tr data-faixa="Integral"><th scope="row">Integral</th><td>mínimo de 3,0%</td></tr>
+            </tbody>
+          </table>
+        </details>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <p>Desenvolvido por: <a href="mailto:andreygamarracontato@gmail.com?subject=LactoBalan%C3%A7o">Andrey Gamarra</a></p>
+    <button class="ver-aviso" type="button">Privacidade</button>
+  </footer>
+</div>
+<button class="atalho" type="button" hidden></button>
+<section class="privacidade" aria-label="Aviso de privacidade" hidden>
+  <div>
+    <p>Esta calculadora não pede dados pessoais e não usa cookies. Os números digitados ficam só no seu aparelho. O tema escolhido e este aceite ficam salvos no navegador. A hospedagem da página pode registrar seu IP e o horário de acesso.</p>
+    <button class="btn aceitar" type="button">Li e aceito</button>
+  </div>
+</section>
+
+<script>
+(() => {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const CAMPOS = ['gOrig', 'vOrig', 'gDes', 'gAdd'];
+  const NOMES = { gOrig: 'gordura do leite original', vOrig: 'volume do leite original', gDes: 'gordura desejada', gAdd: 'gordura do creme/leite' };
+  const EXEMPLOS = {
+    reduzir:  { gOrig: '21', vOrig: '25000', gDes: '17,5' },
+    aumentar: { gOrig: '15', vOrig: '15000', gDes: '17', gAdd: '38' }
+  };
+  // A partir deste teor o produto é tratado como creme, não como leite fluido.
+  const LIMITE_LEITE_FLUIDO = 10;
+
+  const vazio = () => ({ gOrig: '', vOrig: '', gDes: '', gAdd: '' });
+  const valores = { reduzir: vazio(), aumentar: vazio() };
+  let modo = 'reduzir', atual = null, timerErro, timerFala, timerCopia;
+
+  const fmt = n => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  const litros = n => fmt(n) + ' L';
+  const usados = () => modo === 'reduzir' ? CAMPOS.slice(0, 3) : CAMPOS;
+
+  /* Vírgula ou ponto como decimal. No volume, ponto seguido de 3 dígitos é
+     milhar (25.000 = vinte e cinco mil). Devolve null se vazio, NaN se inválido. */
+  function ler(texto, volume) {
+    let t = texto.replace(/\s/g, '');
+    if (!t) return null;
+    if (volume) {
+      if (/^[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(t)) t = t.replace(/\./g, '');
+      else if (/^[1-9]\d{0,2}(,\d{3})+\.\d*$/.test(t) || /^[1-9]\d{0,2}(,\d{3}){2,}$/.test(t)) t = t.replace(/,/g, '');
+    }
+    t = t.replace(',', '.');
+    return /^(\d+\.?\d*|\.\d+)$/.test(t) ? parseFloat(t) : NaN;
+  }
+
+  function calcular() {
+    const v = {}, faltam = [];
+    for (const c of usados()) {
+      v[c] = ler(valores[modo][c], c === 'vOrig');
+      if (v[c] === null) faltam.push(c);
+      else if (Number.isNaN(v[c])) return { v, erro: { campo: c, msg: 'Digite só números, com vírgula ou ponto.' } };
+      else if (c !== 'vOrig' && v[c] > 100) return { v, erro: { campo: c, msg: 'A gordura não pode passar de 100%.' } };
+    }
+    if (v.vOrig === 0) return { v, erro: { campo: 'vOrig', msg: 'O volume precisa ser maior que zero.' } };
+    const { gOrig, vOrig, gDes, gAdd } = v;
+    if (gOrig !== null && gDes !== null) {
+      if (gOrig === gDes) return { v, igual: true };
+      if (modo === 'reduzir') {
+        if (gDes > gOrig) return { v, trocar: 'aumentar', erro: { campo: 'gDes', msg: `Para reduzir, precisa ser menor que ${fmt(gOrig)}%.` } };
+        if (gDes === 0) return { v, erro: { campo: 'gDes', msg: 'Precisa ser maior que 0%.' } };
+      } else if (gDes < gOrig) {
+        return { v, trocar: 'reduzir', erro: { campo: 'gDes', msg: `Para aumentar, precisa ser maior que ${fmt(gOrig)}%.` } };
+      }
+    }
+    if (modo === 'aumentar' && gDes !== null && gAdd !== null && gAdd <= gDes)
+      return { v, erro: { campo: 'gAdd', msg: `Precisa ser maior que a gordura desejada (${fmt(gDes)}%).` } };
+    if (faltam.length) return { v, faltam };
+    const add = modo === 'reduzir'
+      ? vOrig * (gOrig - gDes) / gDes
+      : vOrig * (gDes - gOrig) / (gAdd - gDes);
+    return { v, add, total: vOrig + add };
+  }
+
+  function faixa(g) {
+    if (g <= 0.5) return 'Desnatado';
+    if (g >= 0.6 && g <= 2.9) return 'Semidesnatado';
+    if (g >= 3 && g < LIMITE_LEITE_FLUIDO) return 'Integral';
+    return null;
+  }
+
+  function mostrarFaixa(g) {
+    const ok = typeof g === 'number' && g >= 0 && g <= 100;
+    const f = ok ? faixa(g) : null;
+    $('#selo').hidden = !ok;
+    if (ok) $('#selo').textContent = f ? `Faixa: ${f}`
+      : g >= LIMITE_LEITE_FLUIDO ? `${fmt(g)}% está acima do leite fluido: a IN 76 não se aplica`
+      : `${fmt(g)}% fica entre duas faixas da IN 76`;
+    document.querySelectorAll('[data-faixa]').forEach(tr => tr.classList.toggle('ativo', tr.dataset.faixa === f));
+  }
+
+  function nota(campo, texto, erro) {
+    const p = $('#n-' + campo);
+    p.hidden = !texto; p.textContent = texto || ''; p.classList.toggle('erro', !!erro);
+    $(`[data-field="${campo}"]`).classList.toggle('invalid', !!erro);
+    $('#' + campo).setAttribute('aria-invalid', String(!!erro));
+  }
+
+  const listar = nomes => nomes.length < 2 ? nomes.join('') : nomes.slice(0, -1).join(', ') + ' e ' + nomes.at(-1);
+
+  function atualizar(erroJa) {
+    const r = calcular();
+    clearTimeout(timerErro);
+    CAMPOS.forEach(c => nota(c, ''));
+    if (/[.,\s]/.test(valores[modo].vOrig) && r.v.vOrig > 0) nota('vOrig', `Volume lido: ${litros(r.v.vOrig)}`);
+    mostrarFaixa(r.v.gDes);
+    pararCopia();
+
+    const pronto = r.add !== undefined;
+    const antes = atual;
+    atual = pronto ? r : null;
+    $('#vazio').hidden = pronto;
+    $('#pronto').hidden = !pronto;
+    $('.trocar').hidden = true;
+
+    if (pronto) mostrarResultado(r, antes);
+    else if (r.igual) $('#aviso').textContent = 'O leite já está na gordura desejada. Não precisa adicionar nada.';
+    else if (r.erro) {
+      // Espera uma pausa na digitação: "1" de "17" não é erro.
+      $('#aviso').textContent = 'Confira os números digitados.';
+      const mostrar = () => {
+        nota(r.erro.campo, r.erro.msg, true);
+        if (r.trocar) {
+          $('.trocar').hidden = false;
+          $('.trocar').dataset.para = r.trocar;
+          $('.trocar').textContent = r.trocar === 'aumentar' ? 'Mudar para Aumentar gordura' : 'Mudar para Reduzir gordura';
+        }
+      };
+      erroJa ? mostrar() : timerErro = setTimeout(mostrar, 700);
+    } else {
+      $('#aviso').textContent = r.faltam.length === usados().length
+        ? 'Preencha os dados do silo para saber quantos litros adicionar.'
+        : `Falta preencher: ${listar(r.faltam.map(c => NOMES[c]))}.`;
+    }
+
+    clearTimeout(timerFala);
+    timerFala = setTimeout(() => {
+      $('#fala').textContent = pronto ? `${frase(r)}. Volume final no silo: ${fmt(r.total)} litros.` : r.erro ? r.erro.msg : '';
+    }, 900);
+    atualizarAtalho();
+  }
+
+  const produto = r => modo === 'reduzir' ? 'Leite Desnatado' : `Creme / Leite (${fmt(r.v.gAdd)}%)`;
+  const frase = r => `Adicionar ${fmt(r.add)} litros de ${produto(r)}`;
+
+  function mostrarResultado(r, antes) {
+    const n = fmt(r.add);
+    $('#num').textContent = n;
+    $('#num').style.setProperty('--len', Math.max(n.length, 5));
+    $('#produto').textContent = 'litros de ' + produto(r);
+    $('#l-add').textContent = produto(r);
+    $('#d-add').textContent = '+ ' + litros(r.add);
+    $('#d-orig').textContent = litros(r.v.vOrig);
+    $('#d-final').textContent = litros(r.total);
+    // Silo desenhado na proporção real, com mínimo visível de 4% por camada.
+    const p = Math.min(96, Math.max(4, r.add / r.total * 100));
+    if (!antes) { $('.s-add').style.height = '0%'; $('.s-orig').style.height = '0%'; void $('.silo').offsetHeight; }
+    $('.s-add').style.height = p * .88 + '%';
+    $('.s-orig').style.height = (100 - p) * .88 + '%';
+  }
+
+  function textoCopia(r) {
+    const quando = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+    return [
+      `LactoBalanço (${quando})`,
+      modo === 'reduzir' ? 'Operação: Reduzir gordura' : 'Operação: Aumentar gordura',
+      `Leite original: ${litros(r.v.vOrig)} com ${fmt(r.v.gOrig)}% de gordura`,
+      `Gordura desejada: ${fmt(r.v.gDes)}%`,
+      `*${frase(r)}*`,
+      `Volume final no silo: ${litros(r.total)}`
+    ].join('\n');
+  }
+
+  function pararCopia() {
+    clearTimeout(timerCopia);
+    $('.copiar').textContent = 'Copiar resultado';
+    $('.copia-manual').hidden = true;
+  }
+
+  async function copiar() {
+    if (!atual) return;
+    const texto = textoCopia(atual), area = $('.copia-manual');
+    let ok = false;
+    try { await navigator.clipboard.writeText(texto); ok = true; }
+    catch {
+      area.value = texto; area.hidden = false; area.select();
+      try { ok = document.execCommand('copy'); } catch {}
+      if (ok) { area.hidden = true; $('.copiar').focus(); }
+    }
+    $('.copiar').textContent = ok ? 'Copiado' : 'Selecione o texto abaixo e copie';
+    $('#fala').textContent = ok ? 'Resultado copiado' : '';
+    clearTimeout(timerCopia);
+    if (ok) timerCopia = setTimeout(pararCopia, 2200);
+  }
+
+  function mudarModo(novo) {
+    modo = novo;
+    document.body.dataset.mode = novo;
+    document.querySelectorAll('.tab').forEach(t => {
+      const sel = t.dataset.tab === novo;
+      t.setAttribute('aria-selected', String(sel));
+      t.tabIndex = sel ? 0 : -1;
+    });
+    $('#painel').setAttribute('aria-labelledby', 'tab-' + novo);
+    $('[data-field="gAdd"]').hidden = novo === 'reduzir';
+    $('#gDes').enterKeyHint = novo === 'reduzir' ? 'done' : 'next';
+    CAMPOS.forEach(c => { $('#' + c).value = valores[novo][c]; $('#' + c).placeholder = 'Ex.: ' + (EXEMPLOS[novo][c] || ''); });
+    atual = null;
+    atualizar(true);
+  }
+
+  /* Barra inferior: só no celular, quando o cartão de resultado está fora da tela */
+  let cartaoVisivel = true;
+  function atualizarAtalho() {
+    const b = $('.atalho');
+    b.hidden = !atual || cartaoVisivel;
+    if (atual) b.textContent = frase(atual);
+  }
+  new IntersectionObserver(([e]) => { cartaoVisivel = e.intersectionRatio >= .35; atualizarAtalho(); }, { threshold: [0, .35] }).observe($('.resultado'));
+  $('.atalho').addEventListener('click', () => {
+    document.activeElement.blur();
+    $('.resultado').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
+
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => { if (t.dataset.tab !== modo) mudarModo(t.dataset.tab); }));
+  $('.tabs').addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    mudarModo(modo === 'reduzir' ? 'aumentar' : 'reduzir');
+    $('#tab-' + modo).focus();
+  });
+  CAMPOS.forEach(c => {
+    const el = $('#' + c);
+    el.addEventListener('input', () => { valores[modo][c] = el.value; atualizar(false); });
+    el.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const prox = usados()[usados().indexOf(c) + 1];
+      prox ? $('#' + prox).focus() : el.blur();
+    });
+  });
+  $('form').addEventListener('submit', e => e.preventDefault());
+  $('.limpar').addEventListener('click', () => { valores[modo] = vazio(); mudarModo(modo); $('#gOrig').focus(); });
+  $('.trocar').addEventListener('click', e => {
+    const para = e.currentTarget.dataset.para;
+    valores[para] = { ...valores[modo], gAdd: valores[para].gAdd };
+    mudarModo(para);
+    $(para === 'aumentar' ? '#gAdd' : '#gDes').focus();
+  });
+  $('.copiar').addEventListener('click', copiar);
+
+  /* Tema: guarda só a palavra "dark" ou "light" neste aparelho, se a pessoa trocar */
+  function aplicarTema(t) {
+    document.documentElement.dataset.theme = t;
+    $('.tema span').textContent = t === 'dark' ? 'Claro' : 'Escuro';
+    $('.tema').setAttribute('aria-label', t === 'dark' ? 'Mudar para modo claro' : 'Mudar para modo escuro');
+    $('meta[name="theme-color"]').content = t === 'dark' ? '#0c141a' : '#edf1f4';
+  }
+  $('.tema').addEventListener('click', () => {
+    const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    aplicarTema(t);
+    try { localStorage.setItem('tema', t); } catch {}
+  });
+  aplicarTema(document.documentElement.dataset.theme);
+
+  /* Pop-up de privacidade: não bloqueia a calculadora e some depois do aceite */
+  const aviso = $('.privacidade');
+  function mostrarAviso(abrir) {
+    aviso.hidden = !abrir;
+    document.body.style.paddingBottom = abrir ? aviso.offsetHeight + 'px' : '';
+  }
+  addEventListener('resize', () => { if (!aviso.hidden) mostrarAviso(true); });
+  $('.aceitar').addEventListener('click', () => {
+    mostrarAviso(false);
+    try { localStorage.setItem('privacidade', 'aceito'); } catch {}
+  });
+  $('.ver-aviso').addEventListener('click', () => { mostrarAviso(true); $('.aceitar').focus(); });
+  let aceito = null;
+  try { aceito = localStorage.getItem('privacidade'); } catch {}
+  mostrarAviso(aceito !== 'aceito');
+
+  mudarModo('reduzir');
+})();
+</script>
+</body>
+</html>
